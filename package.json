@@ -1,0 +1,27 @@
+{
+  "name": "suzhou-museum-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "assets": "tsx scripts/build-museum.ts",
+    "check": "tsc --noEmit",
+    "test": "npm run check",
+    "blender:source": "tsx scripts/build-museum.ts --render-source"
+  },
+  "dependencies": {
+    "three": "^0.180.0",
+    "lucide": "^0.468.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.180.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.3",
+    "vite": "^7.1.0",
+    "tsx": "^4.20.0",
+    "@playwright/test": "^1.55.0"
+  }
+}
