@@ -15,6 +15,7 @@ import { detailsVersion } from './detailsVersion';
 import { museumAssetVersion } from './assetVersion';
 import { box,batch,polygonWithHole } from './geometry';
 import {plan,pt} from './layout';
+import {AdaptiveQuality,qualityProfiles,type QualityMode} from './RenderQuality';
 export class MuseumEngine{
  readonly scene=new T.Scene();
  private atmosphere=new Sky();
@@ -24,15 +25,17 @@ export class MuseumEngine{
  readonly pond=new Pond();
  readonly vegetation:T.Group;
  readonly ready:Promise<void>;
+ private quality=new AdaptiveQuality();
+ private assetsReady=false;
  private composer:EffectComposer;
  private ao:MuseumAOPass;
  readonly sun=new T.DirectionalLight(V.lighting.sunColor,V.lighting.sunIntensity);
  readonly sky=new T.HemisphereLight(V.lighting.skyColor,V.lighting.groundColor,V.lighting.skyIntensity);
- onFrame:()=>void=()=>{};onStats:(data:{fps:number;calls:number;triangles:number;dpr:number})=>void=()=>{};
+ onFrame:()=>void=()=>{};onStats:(data:{fps:number;calls:number;triangles:number;dpr:number;quality:string})=>void=()=>{};
  private environment:T.WebGLRenderTarget|undefined;
  private samples=0;private sampleTime=performance.now();private lastTime=performance.now();private elapsed=0;private disposed=false;
  constructor(private container:HTMLElement){
-  this.renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true});
+  this.renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
   this.renderer.setPixelRatio(Math.min(devicePixelRatio,V.render.pixelRatio));this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=V.lighting.exposure;
   this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.shadowMap.autoUpdate=false;this.renderer.shadowMap.needsUpdate=true;
   this.scene.background=new T.Color(V.palette.background);this.scene.fog=new T.Fog(V.palette.background,280,700);
@@ -61,18 +64,54 @@ export class MuseumEngine{
    gltf.scene.traverse(o=>{if(o instanceof T.Mesh){o.receiveShadow=true;const name=Array.isArray(o.material)?'':o.material.name as MaterialName;o.castShadow=name!=='glass';if(name&&m[name])o.material=m[name];}});
    const optimized=batch(gltf.scene);this.scene.add(optimized);gltf.scene.traverse(o=>{if(o instanceof T.Mesh)o.geometry.dispose();});this.renderer.shadowMap.needsUpdate=true;
   });
-  this.ready=Promise.all([modelReady,detailsReady,environmentReady,applyMuseumTextures(m,this.renderer)]).then(()=>{});
-  this.resize();window.addEventListener('resize',this.resize);document.addEventListener('visibilitychange',this.visibility);this.renderer.setAnimationLoop(this.animate);
+  this.ready=Promise.all([modelReady,detailsReady,environmentReady,applyMuseumTextures(m,this.renderer)]).then(()=>{this.assetsReady=true;this.quality.reset(performance.now());});
+  this.applyQuality();window.addEventListener('resize',this.resize);document.addEventListener('visibilitychange',this.visibility);this.renderer.setAnimationLoop(this.animate);
   this.renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();this.renderer.setAnimationLoop(null);container.dispatchEvent(new CustomEvent('render-error',{detail:'图形上下文暂时丢失，请刷新恢复。'}));});
  }
- private resize=()=>{const w=this.container.clientWidth,h=this.container.clientHeight;this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.renderer.setSize(w,h);this.composer.setPixelRatio(this.renderer.getPixelRatio());this.composer.setSize(w,h);this.ao.setSize(Math.ceil(w*this.renderer.getPixelRatio()*.85),Math.ceil(h*this.renderer.getPixelRatio()*.85));};
- private visibility=()=>{this.lastTime=performance.now();this.sampleTime=performance.now();this.samples=0;this.renderer.setAnimationLoop(document.hidden?null:this.animate);};
- private animate=()=>{if(this.disposed)return;const now=performance.now();this.elapsed+=Math.min((now-this.lastTime)/1000,.05);this.lastTime=now;this.renderer.info.reset();this.cameraController.update();this.pond.update(this.elapsed,this.renderer,this.scene,this.camera);this.onFrame();this.composer.render();this.samples++;if(now-this.sampleTime>1500){this.onStats({fps:this.samples*1000/(now-this.sampleTime),calls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,dpr:this.renderer.getPixelRatio()});this.samples=0;this.sampleTime=now;}};
+ private resize=()=>{
+  const w=Math.max(1,this.container.clientWidth),h=Math.max(1,this.container.clientHeight);
+  const profile=qualityProfiles[this.quality.level];
+  // Bound the total pixel count as well as DPR on large/4K displays.
+  const budget=this.quality.level===0?8000000:this.quality.level===1?3000000:2000000;
+  const dpr=Math.min(devicePixelRatio,profile.pixelRatio,Math.sqrt(budget/(w*h)));
+  this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
+  this.renderer.setPixelRatio(dpr);this.renderer.setSize(w,h);
+  this.composer.setPixelRatio(dpr);this.composer.setSize(w,h);
+  this.ao.setSize(Math.ceil(w*dpr*profile.aoScale),Math.ceil(h*dpr*profile.aoScale));
+  this.quality.reset(performance.now());
+ };
+ private visibility=()=>{this.lastTime=performance.now();this.sampleTime=this.lastTime;this.samples=0;this.quality.reset(this.lastTime);this.renderer.setAnimationLoop(document.hidden?null:this.animate);};
+ private animate=()=>{
+  if(this.disposed)return;
+  const now=performance.now();this.elapsed+=Math.min((now-this.lastTime)/1000,.05);this.lastTime=now;
+  this.renderer.info.reset();this.cameraController.update();this.pond.update(this.elapsed,this.renderer,this.scene,this.camera);this.onFrame();this.composer.render();this.samples++;
+  if(now-this.sampleTime>1500){
+   const fps=this.samples*1000/(now-this.sampleTime);
+   this.onStats({fps,calls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,dpr:this.renderer.getPixelRatio(),quality:(this.quality.mode==='auto'?'自动 · ':'')+qualityProfiles[this.quality.level].name});
+   if(this.assetsReady&&this.quality.observe(fps,now))this.applyQuality();
+   this.samples=0;this.sampleTime=now;
+  }
+ };
+ private applyQuality(){
+  const profile=qualityProfiles[this.quality.level];
+  this.ao.enabled=profile.ao;
+  for(const target of [this.composer.renderTarget1,this.composer.renderTarget2]){
+   if(target.samples!==profile.samples){target.dispose();target.samples=profile.samples;}
+  }
+  this.renderer.transmissionResolutionScale=profile.transmissionScale;
+  if(this.sun.shadow.mapSize.x!==profile.shadowSize){
+   this.sun.shadow.map?.dispose();this.sun.shadow.map=null;
+   this.sun.shadow.mapSize.setScalar(profile.shadowSize);
+  }
+  this.renderer.shadowMap.needsUpdate=true;
+  this.pond.setQuality(profile.reflectionSize,profile.reflectionInterval,profile.samples);
+  this.resize();
+ }
  setSun(azimuth:number,elevation:number){const a=azimuth*Math.PI/180,e=elevation*Math.PI/180;this.sun.position.set(Math.sin(a)*120*Math.cos(e),120*Math.sin(e),Math.cos(a)*120*Math.cos(e)-20);this.atmosphere.material.uniforms.sunPosition.value.copy(this.sun.position).normalize();this.renderer.shadowMap.needsUpdate=true;}
  resetSun(){this.sun.position.fromArray(V.lighting.sunPosition);this.atmosphere.material.uniforms.sunPosition.value.copy(this.sun.position).normalize();this.renderer.shadowMap.needsUpdate=true;}
  setExposure(exposure:number){this.renderer.toneMappingExposure=exposure;}
- setQuality(high:boolean){this.ao.enabled=high;this.renderer.setPixelRatio(high?Math.min(devicePixelRatio,V.render.pixelRatio):1);this.resize();}
+ setQuality(mode:QualityMode){this.quality.setMode(mode,performance.now());this.applyQuality();}
  setVegetation(show:boolean){this.vegetation.visible=show;this.renderer.shadowMap.needsUpdate=true;}
- renderStill(){this.composer.render();return this.renderer.domElement;}
+ renderStill(){this.pond.update(this.elapsed,this.renderer,this.scene,this.camera,true);this.composer.render();return this.renderer.domElement;}
  dispose(){this.disposed=true;this.renderer.setAnimationLoop(null);this.cameraController.dispose();this.pond.dispose();this.ao.dispose();this.composer.dispose();this.environment?.dispose();window.removeEventListener('resize',this.resize);document.removeEventListener('visibilitychange',this.visibility);this.scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());}});this.renderer.dispose();this.renderer.domElement.remove();}
 }

@@ -9,7 +9,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "assets": "tsx scripts/build-museum.ts",
     "check": "tsc --noEmit",
-    "test": "npm run check",
+    "test": "npm run check && node --import tsx --test tests/*.test.ts",
     "blender:source": "tsx scripts/build-museum.ts --render-source"
   },
   "dependencies": {
