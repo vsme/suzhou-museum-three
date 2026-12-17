@@ -1,0 +1,52 @@
+.versions {
+  position: fixed;
+  top: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  background: #fbfbf3f2;
+  box-shadow: 0 2px 14px #0c201118;
+  border-radius: 5px;
+  font: 500 13px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+}
+.versions a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 13px;
+  color: #243b32;
+  text-decoration: none;
+  border-radius: 3px;
+}
+.versions span { font-size: 12px; opacity: .8 }
+.versions a:hover { background: #dee4db }
+.versions a[aria-current] { background: #253932; color: white }
+.versions a:focus-visible { outline: 2px solid #994732; outline-offset: 2px }
+.astra .versions { top: 36px }
+.astra .versions a[aria-current] { background: #385969 }
+@media (max-width: 1050px) {
+  .versions { left: auto; transform: none; right: 3vw; top: 81px }
+  .astra .versions { top: 98px; right: 28px }
+  .astra .north-marker { top: 158px }
+  .astra:has(.settings-panel:not(.hidden),.reference-overlay:not(.hidden)) .versions { display: none }
+}
+@media (max-width: 720px) {
+  .versions { top: 68px }
+  .versions a { padding: 8px 10px; font-size: 12px }
+}
+@media (max-width: 680px) {
+  .astra .versions { top: 85px; right: 16px }
+  .astra .view-heading { top: 128px }
+}
+@media (max-width: 360px) {
+  .astra .museum-brand p { display: none }
+  .astra .museum-brand h1 { white-space: nowrap; margin: 0 }
+  .astra .viewer-header { gap: 4px; left: 10px; right: 10px }
+  body:not(.astra) #tools { top: 78px; left: 3vw; right: auto }
+  body:not(.astra) .versions { top: 24px }
+  body:not(.astra) #seal { display: none }
+}

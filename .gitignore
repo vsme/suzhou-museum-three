@@ -2,3 +2,7 @@
 /docs
 /node_modules
 /dist
+.DS_Store
+/Archive-20261216/
+/Suzhou-2026/*
+!/Suzhou-2026/web/

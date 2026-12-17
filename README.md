@@ -1,6 +1,8 @@
 # 苏州博物馆 · 建筑漫游
 
-Vite + TypeScript + Three.js 的单馆建筑外观重建。本版本交付新馆外观、庭院和可编辑 Blender 模型。依据公开资料推定尺寸，尚未达到测绘级复刻或照片级画质；不再包含全城地图和水墨风格。
+[新版预览](https://suzhou-museum.bgo.me/) · [Astra 6.0](https://suzhou-museum.bgo.me/astra-6.0/)
+
+首页展示新版苏州博物馆与周边街区。两页顶部的版本链接都在新标签页打开，便于保留当前视角进行对照。新版模型和渲染模块在 `Suzhou-2026/web/`，基于 Blender 导出，页面使用 Three.js r169。Astra 6.0 保留原线上版本（提交 36769c2）的场景、光影和控制方式。两版的尺寸均为参考重建。地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。
 
 ```sh
 npm install
@@ -8,7 +10,11 @@ npm run dev
 npm run build
 ```
 
-浏览器访问 http://localhost:5173 。拖动旋转、滚轮缩放、右键平移；底部提供八个观察视角（含东侧桥头、东部前院建筑），右上角可以调整日照、曝光、画质并查看来源。
+浏览器访问 http://localhost:5173/ 或 http://localhost:5173/astra-6.0/ 。构建产物在 dist，推送 main 后由 Vercel 自动部署。
+
+## Astra 6.0 使用和构建说明
+
+拖动旋转、滚轮缩放、右键平移；底部提供八个观察视角（含东侧桥头、东部前院建筑），右上角可以调整日照、曝光、画质并查看来源。
 
 ## 建筑与参考资料
 
